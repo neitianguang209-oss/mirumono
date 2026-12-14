@@ -55,12 +55,12 @@ function Settings() {
   return html`<div class="page">
     <header class="top"><a class="back" href="#/watching">‹ 戻る</a><h1>設定<small>みるもの</small></h1></header>
     <section class="card"><h3><span class="dot"></span>明るさ</h3><div class="chips wrap">${THEMES.map(([v, l]) => html`<button key=${v} class=${'chip' + (theme === v ? ' on' : '')} aria-pressed=${theme === v} onClick=${() => pickTheme(v)}>${l}</button>`)}</div></section>
-    <section class="card"><h3><span class="dot"></span>通知</h3><p class="muted">配信終了が近い作品の朝の通知は「くらし」から届きます。オン・オフは「くらし」の設定で変えられます。</p></section>
+    <section class="card"><h3><span class="dot"></span>通知</h3><p class="muted">配信終了が近い作品の朝の通知は進捗管理から届きます。オン・オフは「進捗管理」の設定で変えられます。</p></section>
     <section class="card"><h3><span class="dot"></span>データの書き出し</h3><p class="muted">この端末にある控えをファイルにします。</p><button class="btn" onClick=${download}>JSONで書き出す</button></section>
-    <section class="card"><h3><span class="dot"></span>合言葉</h3><p class="muted">どのアプリも同じ合言葉です。端末の取り消しは「くらし」の設定でできます。</p>
+    <section class="card"><h3><span class="dot"></span>合言葉</h3><p class="muted">どのアプリも同じ合言葉です。端末の取り消しは「進捗管理」の設定でできます。</p>
       <button class="btn" onClick=${() => window.Aikotoba?.relogin({ app: 'みるもの' })}>合言葉を入れ直す</button></section>
     <section class="card"><h3><span class="dot"></span>ほかのアプリ</h3>
-      <a class="mini" href="../hub/"><span class="grow ttl">くらし(ToDo・買い物・掃除)</span></a>
+      <a class="mini" href="../hub/"><span class="grow ttl">進捗管理(ToDo・買い物・掃除)</span></a>
       <a class="mini" href="../manabi/"><span class="grow ttl">まなび(勉強)</span></a></section>
   </div>`;
 }

@@ -1,6 +1,6 @@
 // Service Worker(手書き・ビルド不要)。全パスは相対。
 // アプリを更新して公開するたび、毎回 CACHE_NAME の数字を上げる。
-const CACHE_NAME = 'mirumono-v1';
+const CACHE_NAME = 'mirumono-v2';
 const APP_SHELL = [
   './', './index.html', './aikotoba.js', './manifest.json', './styles.css',
   './src/main.js', './src/core.js', './src/icons.js',
