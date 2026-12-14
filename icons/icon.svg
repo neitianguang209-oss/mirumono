@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- みるもの: 手描き線画(生成りの地に、カチンコ) -->
+  <defs>
+    <filter id="wob" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency=".012" numOctaves="2" seed="7"/>
+      <feDisplacementMap in="SourceGraphic" scale="16" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="wob2" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency=".02" numOctaves="2" seed="19"/>
+      <feDisplacementMap in="SourceGraphic" scale="12" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <g id="art" fill="none" stroke="#7b706a" stroke-width="32" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M262 446 H762 V744 Q762 776 730 776 H294 Q262 776 262 744 Z"/>
+      <path d="M262 446 L240 352 L724 250 L746 344 Z"/>
+      <path d="M344 332 L400 414 M476 304 L532 386 M608 276 L664 358"/>
+      <path d="M446 540 L446 690 L590 615 Z"/>
+    </g>
+  </defs>
+  <rect width="1024" height="1024" fill="#faf7f1"/>
+  <g transform="translate(512 512) scale(.95) translate(-504 -513)">
+    <g filter="url(#wob)"><use href="#art"/></g>
+    <g filter="url(#wob2)" opacity=".35"><use href="#art"/></g>
+  </g>
+</svg>
