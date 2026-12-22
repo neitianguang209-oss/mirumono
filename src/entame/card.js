@@ -4,12 +4,13 @@ import { html, Sheet, Bar, dateShort, daysBetween, monthOf, weekStart, addDays, 
 import { SERVICES, SVC, CATS, catOf, av, isSub, nextInSeries } from './logic.js';
 import { Icon } from '../icons.js';
 import { StarPicker, StarsView } from './stars.js';
+import { useComment, CommentBox } from './comment.js';
 import * as store from './store.js';
 
 export function Poster({ w, cls = '' }) {
-  const [bad, setBad] = useState(false);
-  return html`<span class=${'poster ' + cls} aria-hidden="true">${w.poster_url && !bad
-    ? html`<img src=${w.poster_url} alt="" loading="lazy" referrerpolicy="no-referrer" onError=${() => setBad(true)} />`
+  const [bad, setBad] = useState(''); // 開けなかった画像のURL(画像を変えたら、また試す)
+  return html`<span class=${'poster ' + cls} aria-hidden="true">${w.poster_url && bad !== w.poster_url
+    ? html`<img src=${w.poster_url} alt="" loading="lazy" referrerpolicy="no-referrer" onError=${() => setBad(w.poster_url)} />`
     : w.title.slice(0, 8)}</span>`;
 }
 
@@ -137,7 +138,7 @@ export function ReviewRow({ w, onOpen, onRate }) {
 }
 
 // 見た → ★と一言 → シリーズの次作、を1つの流れで
-export function useSeenFlow(works, t, toast) {
+export function useSeenFlow(works, t, toast, onOpen) {
   const [rate, setRate] = useState(null); // { id, logId }
   const seen = async (w, logId) => {
     if (w.status === 'watched') { setRate({ id: w.id, logId: logId || null }); return; }
@@ -155,12 +156,12 @@ export function useSeenFlow(works, t, toast) {
   };
   const openRate = (w) => setRate({ id: w.id, logId: null });
   const rw = rate && works.find((x) => x.id === rate.id);
-  const view = rw && html`<${RateSheet} key=${rw.id} w=${rw} logId=${rate.logId} works=${works} t=${t} toast=${toast} onClose=${() => setRate(null)} />`;
+  const view = rw && html`<${RateSheet} key=${rw.id} w=${rw} logId=${rate.logId} works=${works} t=${t} toast=${toast} onClose=${() => setRate(null)} onOpen=${onOpen} />`;
   return [seen, view, openRate];
 }
 
-function RateSheet({ w, logId, works, t, toast, onClose }) {
-  const [c, setC] = useState(w.comment || '');
+function RateSheet({ w, logId, works, t, toast, onClose, onOpen }) {
+  const cm = useComment(w);
   const [day, setDay] = useState(t);
   const [saved, setSaved] = useState('');
   const nx = logId ? nextInSeries(works, w) : null;
@@ -174,12 +175,10 @@ function RateSheet({ w, logId, works, t, toast, onClose }) {
     setDay(d);
     try { await store.setLogDate(w.id, logId, d); setSaved(`${dateShort(d)}に見たことにしました`); } catch (e) { setDay(day); err(e); }
   };
-  // 一言は閉じるときに保存(保存ボタンを押さなくてよい)
   const close = async () => {
-    if (c.trim() !== (w.comment || '')) {
-      try { await store.rate(w.id, w.rating, c); toast({ text: '感想を保存しました' }); } catch (e) { err(e); return; }
-    }
+    try { await cm.flush(); } catch (e) { err(e); return false; }
     onClose();
+    return true;
   };
   const undo = async () => {
     try { await store.watch(w.id, -1); onClose(); toast({ text: '「見た」を取り消しました' }); } catch (e) { err(e); }
@@ -196,15 +195,17 @@ function RateSheet({ w, logId, works, t, toast, onClose }) {
     </div></div>
     <h3>どうだった？(押すだけで保存・なぞっても付けられます)</h3>
     <${StarPicker} value=${w.rating} onChange=${pick} onClear=${() => pick('')} />
-    <div class="form"><label>感想(なくてよい・閉じると保存)<textarea rows="3" value=${c} onChange=${(e) => setC(e.target.value)} placeholder="例:ラストの30分で泣いた。2回目も見たい" maxlength="1000"></textarea></label></div>
     ${saved && html`<p class="fine" role="status">${saved}</p>`}
+    <h3>感想(なくてもよい)</h3>
+    <${CommentBox} cm=${cm} rows=${4} />
+    <button class="btn wide soft" onClick=${async () => { if (await close()) onOpen(w.id); }}>みんなの評判を見る・写真を足す</button>
     ${nx && html`<h3>次はこれ(${w.series_group})</h3>
       <div class="list"><div class="work"><${Poster} w=${nx} /><div class="grow"><b>${nx.title}</b><p class="fine">${nx.release_year || ''}</p>
         <div class="btnrow" style=${{ marginTop: '6px' }}>
           <button class="btn small primary" onClick=${async () => { try { await store.setStatus(nx.id, 'watching'); toast({ text: `「${nx.title}」を視聴中にしました` }); await close(); } catch (e) { err(e); } }}>見始める</button>
           <button class="btn small" onClick=${async () => { try { await store.setWeek(nx.id, wk); toast({ text: '今週見ように入れました' }); await close(); } catch (e) { err(e); } }}>今週見よう</button>
         </div></div></div></div>`}
-    <button class="btn wide primary" onClick=${close}>${c.trim() !== (w.comment || '') ? '感想を保存して閉じる' : '閉じる'}</button>
+    <button class="btn wide primary" onClick=${close}>できた</button>
   <//>`;
 }
 

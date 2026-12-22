@@ -136,13 +136,14 @@ export const weekStart = (s) => {
 };
 export const addDays = (s, n) => new Date(toUTC(s) + n * 864e5).toISOString().slice(0, 10);
 
-export function Sheet({ title, onClose, children }) {
+let sheets = 0; // 窓が重なっているとき、上の1枚を閉じても後ろの画面を動かさない
+export function Sheet({ title, onClose, children, cls = '' }) {
   React.useEffect(() => {
-    document.body.classList.add('noscroll');
-    return () => document.body.classList.remove('noscroll');
+    sheets += 1; document.body.classList.add('noscroll');
+    return () => { sheets -= 1; if (!sheets) document.body.classList.remove('noscroll'); };
   }, []);
   return html`<div class="sheet-bg" onClick=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <div class="sheet" role="dialog" aria-label=${title}>
+    <div class=${'sheet ' + cls} role="dialog" aria-label=${title}>
       <div class="sheet-h"><h2>${title}</h2><button class="x" onClick=${onClose} aria-label="閉じる">閉じる</button></div>
       <div class="sheet-body">${children}</div>
     </div>

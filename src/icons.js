@@ -17,6 +17,7 @@ const P = {
   copy: 'M9 9h10v11H9zM5 15V4h10',
   cal: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20.5h4',
+  photo: 'M4 7h4l1.5-2h5L16 7h4v12H4zM12 9.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z',
   play: 'M8 5.5v13l10.5-6.5z',
   flag: 'M7 4h10v16l-5-4-5 4z',
   done: 'M5 12.5l4.5 4.5L19 7.5',

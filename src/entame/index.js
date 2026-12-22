@@ -1,16 +1,17 @@
-// みるもの(進捗管理のエンタメから独立)。下のボタンで 視聴中・今週・気になる・見た・作品(探す・足す・急ぎ・今月・まとめ・シリーズ)
+// みるもの(進捗管理のエンタメから独立)。下のボタンで みる(視聴中と今週)・気になる・追加・見た・作品(急ぎ・今月・まとめ・シリーズ)
 // 一覧の行の右側で「見始める・今週・見た」をワンタップで押せる。見た作品は★(0.5刻み)と感想の一覧になる
 import React, { useEffect, useMemo, useState } from 'react';
 import { html, today, daysBetween, dateShort, monthOf, lsJson, lsSet, useToast, Ring, Bar, weekStart, addDays, Fold } from '../core.js';
 import {
-  SERVICES, SVC, CATS, MONTHLY_TARGET, catOf, isSub, byImportance, monthPicks, watchedIn, matches, matchScore,
+  SERVICES, SVC, CATS, MONTHLY_TARGET, catOf, isSub, byImportance, monthPicks, watchedIn, matches, norm,
   urgent, isRec, seriesProgress, genresOf,
 } from './logic.js';
 import * as store from './store.js';
 import { WorkRow, WatchCard, ReviewRow, Poster, useSeenFlow, useQuick, untilTag } from './card.js';
 import { fmtStar } from './stars.js';
 import { Icon } from '../icons.js';
-import { Detail, AddWork } from './detail.js';
+import { Detail } from './detail.js';
+import { AddSheet } from './add.js';
 import { Month } from './month.js';
 import { WatchCalendar } from './cal.js';
 import { YearReview } from './year.js';
@@ -29,40 +30,6 @@ const useStore = () => {
   return s;
 };
 
-// 検索: 手元のリスト(別名・読みも)と、リストにない作品(Wikipedia)をいっしょに出す
-function Search({ works, row, onAdd }) {
-  const [q, setQ] = useState('');
-  const [out, setOut] = useState({ q: '', list: [], busy: false, err: '' });
-  const k = q.trim();
-  const local = k ? works.filter((w) => matches(w, k)).sort((a, b) => matchScore(a, k) - matchScore(b, k)).slice(0, 8) : [];
-  useEffect(() => {
-    if (k.length < 2) { setOut({ q: '', list: [], busy: false, err: '' }); return undefined; }
-    const id = setTimeout(() => {
-      setOut((o) => ({ ...o, busy: true }));
-      store.searchOutside(k)
-        .then((list) => setOut({ q: k, list, busy: false, err: '' }))
-        .catch((e) => setOut({ q: k, list: [], busy: false, err: e.message }));
-    }, 450);
-    return () => clearTimeout(id);
-  }, [k]);
-  const have = new Set(works.flatMap((w) => [w.title, ...(w.title_aliases || [])]));
-  const outside = out.list.filter((c) => !have.has(c.title) && !have.has(c.page)).slice(0, 5);
-  return html`<div>
-    <label class="searchbox"><${Icon} name="search" size=${18} /><input type="search" value=${q} onChange=${(e) => setQ(e.target.value)} placeholder="作品名で探す・足す(読みや略称でも)" aria-label="作品を探す" enterkeyhint="search" />
-      ${q && html`<button class="clear" onClick=${(e) => { e.preventDefault(); setQ(''); }} aria-label="検索を消す">✕</button>`}</label>
-    ${k && html`<div class="sugg">
-      ${local.length > 0 && html`<h4>リストにある作品</h4>${local.map((w) => row(w))}`}
-      ${k.length >= 2 && html`<h4>リストにない作品${out.busy ? '(探しています…)' : ''}</h4>
-        ${outside.map((c) => html`<div class="work" key=${c.page}>
-          <span class="poster" aria-hidden="true">${c.thumb ? html`<img src=${c.thumb} alt="" loading="lazy" referrerpolicy="no-referrer" />` : c.title.slice(0, 6)}</span>
-          <div class="work-main"><span class="grow"><span class="ttl">${c.title}</span><span class="meta">${c.desc}</span></span></div>
-          <div class="work-side"><button class="seen main" onClick=${() => { onAdd(c); setQ(''); }}>＋足す</button></div></div>`)}
-        ${!out.busy && !outside.length && html`<p class="empty">${out.err || '候補がありません。'}</p>`}`}
-      <button class="btn wide soft" onClick=${() => { onAdd({ title: k }); setQ(''); }}>「${k}」をそのまま足す</button>
-    </div>`}
-  </div>`;
-}
-
 function Shelf({ items, onOpen, empty }) {
   if (!items.length) return html`<p class="empty">${empty}</p>`;
   return html`<div class="shelf">${items.map(({ w, sub }) => html`<button class="shelf-item" key=${w.id} onClick=${() => onOpen(w.id)}>
@@ -72,12 +39,9 @@ function Shelf({ items, onOpen, empty }) {
 const Hint = ({ children }) => html`<p class="hint">${children}</p>`;
 
 // 視聴中: 大きいカード。続きメモ・＋1・見終わった
-function WatchingView({ list, weekTodo, t, urgMap, row, card }) {
-  return html`<section>
-    ${list.length ? html`<div class=${'wcards' + (list.length === 1 ? ' one' : '')}>${list.map((w) => card(w, urgMap.get(w.id)))}</div>`
-      : html`<${Hint}>視聴中の作品はありません。「気になる」や「今週見よう」の <b>見始める</b> を押すとここに並びます。<//>`}
-    ${weekTodo.length > 0 && html`<h3 class="sub-h">今週見ようから見始める</h3><div class="list">${weekTodo.map((w) => row(w))}</div>`}
-  </section>`;
+function WatchingView({ list, urgMap, card }) {
+  if (!list.length) return html`<${Hint}>視聴中の作品はありません。下の作品の <b>見始める</b> を押すか、<b>＋</b> から足せます。<//>`;
+  return html`<div class=${'wcards' + (list.length === 1 ? ' one' : '')}>${list.map((w) => card(w, urgMap.get(w.id)))}</div>`;
 }
 
 // 今週見よう: 今週の作品 → 先週の残り → 入れる候補
@@ -85,15 +49,16 @@ function WeekView({ works, list, picks, t, q, row, toast }) {
   const wk = q.wk;
   const done = list.filter((w) => w.status === 'watched').length;
   const order = { watching: 0, unwatched: 1, watched: 2 };
-  const sorted = [...list].sort((a, b) => order[a.status] - order[b.status] || byImportance(t)(a, b));
+  const sorted = list.filter((w) => w.status !== 'watching').sort((a, b) => order[a.status] - order[b.status] || byImportance(t)(a, b));
   const left = works.filter((w) => !w.hidden && w.week_of && w.week_of < wk && w.status !== 'watched').sort((a, b) => b.week_of.localeCompare(a.week_of));
   const cands = picks.filter((p) => p.w.week_of !== wk).slice(0, 5);
   const carry = async (w, keep) => {
     try { await store.setWeek(w.id, keep ? wk : ''); toast({ text: keep ? `「${w.title}」を今週にも入れました` : `「${w.title}」を外しました` }); } catch (e) { toast({ text: e.message }); }
   };
   return html`<section>
+    <h3 class="sub-h">今週見よう</h3>
     <div class="weekhead"><span>${dateShort(wk)}〜${dateShort(addDays(wk, 6))}</span>${list.length > 0 && html`<span class="grow"><${Bar} n=${done} d=${list.length} /></span><b class="num">${done}/${list.length} 見た</b>`}</div>
-    ${list.length ? html`<div class="list">${sorted.map((w) => row(w))}</div>`
+    ${list.length ? html`<div class="list">${sorted.map((w) => row(w))}${!sorted.length && html`<p class="empty">今週の作品は、どれも上の視聴中にあります。</p>`}</div>`
       : html`<${Hint}>今週見たい作品の <b>今週</b>(しおりの形)を押すと、ここに並びます。<//>`}
     ${left.length > 0 && html`<h3 class="sub-h">先週までの残り<small class="fine">${left.length}</small></h3>
       <div class="list">${left.map((w) => html`<div class="work" key=${w.id}><${Poster} w=${w} />
@@ -150,32 +115,42 @@ function WantView({ base, hidden, t, pickIds, row, initSeries, onSeries }) {
   </section>`;
 }
 
-// 見た: ★と感想の一覧
+// 見た: ポスターの棚(月ごと)か、感想の一覧
 const RSORT = [['date', '見た順'], ['rating', '★が高い順'], ['comment', '感想あり']];
-function WatchedView({ list, onOpen, onRate }) {
+const ymJa = (d) => (d ? `${+d.slice(0, 4)}年${+d.slice(5, 7)}月` : '日付なし');
+function WatchedView({ list, onOpen, onRate, onAdd }) {
   const [sort, setSort] = useState(() => lsJson('mirumono:rsort', 'date'));
-  const [limit, setLimit] = useState(30);
+  const [look, setLook] = useState(() => lsJson('mirumono:rlook', 'shelf'));
+  const [q, setQ] = useState('');
+  const [limit, setLimit] = useState(60);
   useEffect(() => lsSet('mirumono:rsort', JSON.stringify(sort)), [sort]);
+  useEffect(() => lsSet('mirumono:rlook', JSON.stringify(look)), [look]);
   const rated = list.filter((w) => w.rating);
   const avg = rated.length ? rated.reduce((a, w) => a + Number(w.rating), 0) / rated.length : 0;
-  const shown = (sort === 'comment' ? list.filter((w) => w.comment) : list).slice().sort((a, b) => (sort === 'rating' ? (Number(b.rating) || 0) - (Number(a.rating) || 0) : 0)
+  const k = norm(q);
+  const shown = list.filter((w) => (sort !== 'comment' || w.comment) && (!k || matches(w, q) || norm(w.comment).includes(k))).sort((a, b) => (sort === 'rating' ? (Number(b.rating) || 0) - (Number(a.rating) || 0) : 0)
     || String(b.watched_at || '').localeCompare(String(a.watched_at || '')) || a.title.localeCompare(b.title, 'ja'));
-  const noRate = list.filter((w) => !w.rating).length;
+  const cut = shown.slice(0, limit);
+  const groups = [];
+  cut.forEach((w) => { const g = sort === 'rating' ? (w.rating ? `★${fmtStar(w.rating)}` : '★はまだ') : ymJa(w.watched_at); if (groups.at(-1)?.g !== g) groups.push({ g, ws: [] }); groups.at(-1).ws.push(w); });
   return html`<section>
-    <div class="rstats"><div><b class="num">${list.length}</b><span>見た作品</span></div><div><b class="num">${avg ? fmtStar(Math.round(avg * 10) / 10) : '−'}</b><span>★の平均</span></div><div><b class="num">${list.filter((w) => w.comment).length}</b><span>感想</span></div></div>
-    ${noRate > 0 && html`<p class="fine">★がまだの作品が${noRate}件あります(右の「書く」から)。</p>`}
-    <div class="chips" role="group" aria-label="並び">${RSORT.map(([k, l]) => html`<button key=${k} class=${'chip' + (sort === k ? ' on' : '')} onClick=${() => setSort(k)}>${l}</button>`)}</div>
-    <div class="list">${shown.slice(0, limit).map((w) => html`<${ReviewRow} key=${w.id} w=${w} onOpen=${onOpen} onRate=${onRate} />`)}
-      ${!shown.length && html`<p class="empty">${sort === 'comment' ? '感想を書いた作品はまだありません。' : 'まだありません。見終わったら「見た」を押すと、ここに★と感想が並びます。'}</p>`}</div>
-    ${shown.length > limit && html`<button class="btn wide" onClick=${() => setLimit(limit + 40)}>もっと見る(残り${shown.length - limit}件)</button>`}
+    <p class="rline"><b class="num">${list.length}</b>作品<span>★の平均 <b class="num">${avg ? fmtStar(Math.round(avg * 10) / 10) : '−'}</b></span><span>感想 <b class="num">${list.filter((w) => w.comment).length}</b></span></p>
+    ${list.length > 8 && html`<label class="searchbox"><${Icon} name="search" size=${18} /><input type="search" value=${q} onChange=${(e) => setQ(e.target.value)} placeholder="見た作品・感想の中から探す" aria-label="見た作品から探す" /></label>`}
+    <div class="rtools"><div class="chips" role="group" aria-label="並び">${RSORT.map(([v, l]) => html`<button key=${v} class=${'chip' + (sort === v ? ' on' : '')} aria-pressed=${sort === v} onClick=${() => setSort(v)}>${l}</button>`)}</div>
+      <button class="link" onClick=${() => setLook(look === 'shelf' ? 'list' : 'shelf')}>${look === 'shelf' ? '感想で見る' : '棚で見る'}</button></div>
+    ${groups.map(({ g, ws }) => html`<div key=${g}><h3 class="sub-h">${g}<small class="fine">${ws.length}作品</small></h3>
+      ${look === 'shelf' ? html`<div class="pgrid">${ws.map((w) => html`<button key=${w.id} onClick=${() => onOpen(w.id)} aria-label=${`${w.title}${w.rating ? ` ★${fmtStar(w.rating)}` : ''}`}><${Poster} w=${w} cls="l" />
+          <span class="ttl">${w.title}</span><span class="pmeta">${w.rating ? html`<b>★${fmtStar(w.rating)}</b>` : html`<span>★はまだ</span>`}${w.comment ? html`<${Icon} name="pen" size=${13} />` : ''}</span></button>`)}</div>`
+        : html`<div class="list">${ws.map((w) => html`<${ReviewRow} key=${w.id} w=${w} onOpen=${onOpen} onRate=${onRate} />`)}</div>`}</div>`)}
+    ${!shown.length && html`<div class="hint">${k ? '見つかりませんでした。' : sort === 'comment' ? '感想を書いた作品はまだありません。' : 'まだありません。'}<button class="btn wide soft" onClick=${onAdd}>見た作品を足す</button></div>`}
+    ${shown.length > limit && html`<button class="btn wide" onClick=${() => setLimit(limit + 60)}>もっと見る(残り${shown.length - limit}件)</button>`}
   </section>`;
 }
 
-export function EntameTab({ view, page }) {
+export function EntameTab({ view, page, adding, onAdd }) {
   const s = useStore();
   const t = today();
   const [openId, setOpenId] = useState(null);
-  const [adding, setAdding] = useState(null);
   const [series, setSeries] = useState('');
   const [cat, setCat0] = useState(() => { const c = lsJson('mirumono:cat2', ''); return CATS[c] ? c : ''; });
   const setCat = (c) => { setCat0(c); lsSet('mirumono:cat2', JSON.stringify(c)); };
@@ -188,7 +163,7 @@ export function EntameTab({ view, page }) {
   const urgMap = new Map(urg.map((u) => [u.w.id, u]));
   const q = useQuick(t, toast);
   const wk = q.wk;
-  const [seen, rateView, openRate] = useSeenFlow(works, t, toast);
+  const [seen, rateView, openRate] = useSeenFlow(works, t, toast, setOpenId);
   const open = openId && works.find((w) => w.id === openId);
   const sAll = visible.filter((w) => w.priority === 'S');
   const month = watchedIn(s.log, monthOf(t));
@@ -207,11 +182,10 @@ export function EntameTab({ view, page }) {
   const row = (w, sub) => html`<${WorkRow} key=${w.id} w=${w} q=${q} sub=${sub} urg=${urgMap.get(w.id)} rec=${isRec(w, t, pickIds)} onRate=${openRate} ...${common} />`;
   const card = (w, u) => html`<${WatchCard} key=${w.id} w=${w} urg=${u} q=${q} toast=${toast} ...${common} />`;
   const weekNow = visible.filter((w) => w.week_of === wk).length;
-  const title = { watching: '視聴中', week: '今週見よう', want: '気になる', watched: '見た', works: '作品' }[view];
+  const title = { watching: 'みる', want: '気になる', watched: '見た', works: '作品' }[view];
   const top = html`<header class="top">${page ? html`<a class="back" href="#/works">‹ 戻る</a>` : ''}
     <h1>${page === 'month' ? '今月の更新' : page === 'cal' ? '見た記録' : title}</h1>
-    ${!page && html`<button class="iconbtn" onClick=${() => setAdding({ title: '' })} aria-label="作品を足す"><${Icon} name="plus" size=${21} /></button>
-      <a class="iconbtn" href="#/cal" aria-label="見た記録のカレンダー"><${Icon} name="cal" size=${20} /></a>`}
+    ${!page && html`<a class="iconbtn" href="#/cal" aria-label="見た記録のカレンダー"><${Icon} name="cal" size=${20} /></a>`}
     <button class=${'iconbtn' + (s.loading ? ' spin' : '')} onClick=${() => store.load()} aria-label="読み込み直す"><${Icon} name="reload" size=${19} /></button>
     ${!page && html`<a class="iconbtn" href="#/settings" aria-label="設定"><${Icon} name="gear" size=${20} /></a>`}</header>`;
   return html`<div class="page">
@@ -221,13 +195,13 @@ export function EntameTab({ view, page }) {
       : page === 'month' ? html`<${Month} works=${visible} log=${s.log} history=${s.history} picks=${picks} ...${common} />`
       : page === 'cal' ? html`<${WatchCalendar} works=${works} log=${s.log} ...${common} />`
       : html`
-      ${view === 'works' ? html`<${Search} works=${works} row=${(w) => row(w)} onAdd=${(c) => setAdding(c)} />`
+      ${view === 'works' ? html`<button class="finder" onClick=${() => onAdd('')}><${Icon} name="search" size=${18} />作品を探す・足す</button>`
         : html`<div class="entame-nav"><div class="seg" role="group" aria-label="種類">${[['', 'すべて'], ...Object.entries(CATS)].map(([k, l]) => html`<button key=${k} class=${cat === k ? 'on' : ''} aria-pressed=${cat === k} onClick=${() => setCat(k)}>${l}</button>`)}</div></div>`}
 
-      ${view === 'watching' && html`<${WatchingView} list=${by.watching} weekTodo=${by.week.filter((w) => w.status === 'unwatched')} t=${t} urgMap=${urgMap} row=${row} card=${card} />`}
-      ${view === 'week' && html`<${WeekView} works=${inCat} list=${by.week} picks=${picks.filter((p) => !cat || catOf(p.w) === cat)} t=${t} q=${q} row=${row} toast=${toast} />`}
+      ${view === 'watching' && html`<${WatchingView} list=${by.watching} urgMap=${urgMap} card=${card} />
+        <${WeekView} works=${inCat} list=${by.week} picks=${picks.filter((p) => !cat || catOf(p.w) === cat)} t=${t} q=${q} row=${row} toast=${toast} />`}
       ${view === 'want' && html`<${WantView} base=${by.want} hidden=${works.filter((w) => w.hidden)} t=${t} pickIds=${pickIds} row=${row} initSeries=${series} onSeries=${setSeries} />`}
-      ${view === 'watched' && html`<${WatchedView} list=${by.watched} onOpen=${setOpenId} onRate=${openRate} />`}
+      ${view === 'watched' && html`<${WatchedView} list=${by.watched} onOpen=${setOpenId} onRate=${openRate} onAdd=${() => onAdd('watched')} />`}
 
       ${view === 'works' && html`
       ${(urg.length > 0 || plans.length > 0) && html`<${Fold} id="entame-urgent" tc="var(--d-today)" title="急ぎ：配信が終わる順" count=${urg.length}>
@@ -255,7 +229,7 @@ export function EntameTab({ view, page }) {
         ${sp.slice(0, 8).map((x) => html`<button class="series" key=${x.name} onClick=${() => { setSeries(x.name); setCat(''); setView('want'); }}>
           <span class="ttl">${x.name}</span><b class="num">${x.n}/${x.d}</b><${Bar} n=${x.n} d=${x.d} /></button>`)}<//>`}`}`}
     ${open && html`<${Detail} key=${openId} w=${open} log=${s.log} t=${t} onClose=${() => setOpenId(null)} toast=${toast} onSeen=${seen} onRate=${openRate} />`}
-    ${adding && html`<${AddWork} seed=${adding} onClose=${(w) => { setAdding(null); if (w) setOpenId(w.id); }} toast=${toast} />`}
+    ${adding != null && html`<${AddSheet} works=${works} row=${(w) => html`<${WorkRow} key=${w.id} w=${w} q=${q} t=${t} onRate=${(x) => { onAdd(null); openRate(x); }} onOpen=${(id) => { onAdd(null); setOpenId(id); }} onSeen=${(x) => { onAdd(null); seen(x); }} />`} initAs=${adding} onClose=${() => onAdd(null)} onSeen=${seen} toast=${toast} />`}
     ${rateView}
     ${toastView}
   </div>`;

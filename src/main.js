@@ -1,4 +1,4 @@
-// みるもの。下のボタンは 視聴中・今週・気になる・見た・作品。設定は右上の歯車
+// みるもの。下のボタンは みる・気になる・追加・見た・作品。設定は右上の歯車
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { html, takeKeyFromUrl, getKey, lsGet, lsSet, today, daysBetween } from './core.js';
@@ -8,9 +8,9 @@ import * as store from './entame/store.js';
 import { urgent } from './entame/logic.js';
 
 const TABS = [
-  { id: 'watching', label: '視聴中', icon: 'play' },
-  { id: 'week', label: '今週', icon: 'flag' },
+  { id: 'watching', label: 'みる', icon: 'play' },
   { id: 'want', label: '気になる', icon: 'heart' },
+  { id: 'add', label: '追加', icon: 'plus' },
   { id: 'watched', label: '見た', icon: 'done' },
   { id: 'works', label: '作品', icon: 'film' },
 ];
@@ -31,7 +31,7 @@ const parse = () => {
   const [, a] = location.hash.split('/');
   if (a === 'settings') return { view: 'settings' };
   if (a === 'month' || a === 'cal') return { view: 'works', page: a };
-  return { view: TABS.some((x) => x.id === a) ? a : 'watching' };
+  return { view: a !== 'add' && TABS.some((x) => x.id === a) ? a : 'watching' };
 };
 
 function KeyGate({ onDone }) {
@@ -69,8 +69,9 @@ function App() {
   const [route, setRoute] = useState(parse);
   const [hasKey, setHasKey] = useState(!!getKey());
   const [s, setS] = useState(store.getState);
+  const [adding, setAdding] = useState(null); // null=閉じている / 'watched'など=最初に選んでおく状態
   useEffect(() => {
-    const f = () => { setRoute(parse()); window.scrollTo(0, 0); };
+    const f = () => { setAdding(null); setRoute(parse()); window.scrollTo(0, 0); };
     window.addEventListener('hashchange', f);
     const un = store.subscribe(setS);
     return () => { window.removeEventListener('hashchange', f); un(); };
@@ -82,12 +83,12 @@ function App() {
     <main class="main">
       ${!hasKey ? html`<${KeyGate} onDone=${() => setHasKey(true)} />`
         : route.view === 'settings' ? html`<${Settings} />`
-        : html`<${EntameTab} view=${route.view} page=${route.page || ''} />`}
+        : html`<${EntameTab} view=${route.view} page=${route.page || ''} adding=${adding} onAdd=${setAdding} />`}
       <div class="bottom-space"></div>
     </main>
-    <nav class="tabbar">${TABS.map((x) => html`<a key=${x.id} href=${'#/' + x.id} class=${route.view === x.id ? 'on' : ''} style=${{ '--tabc': 'var(--c-entame)' }} aria-current=${route.view === x.id ? 'page' : null}>
+    <nav class="tabbar">${TABS.map((x) => (x.id === 'add' ? html`<button key="add" class="addtab" disabled=${!hasKey || route.view === 'settings'} onClick=${() => setAdding({ watched: 'watched', want: 'unwatched' }[route.view] || '')} aria-label="作品を足す"><span class="pill"><${Icon} name="plus" size=${24} /></span>${x.label}</button>` : html`<a key=${x.id} href=${'#/' + x.id} class=${route.view === x.id ? 'on' : ''} style=${{ '--tabc': 'var(--c-entame)' }} aria-current=${route.view === x.id ? 'page' : null}>
       <span class="pill"><${Icon} name=${x.icon} /></span>${x.label}
-      ${x.id === 'works' && ends > 0 && html`<span class="badge soon" aria-label=${`配信終了が近い ${ends}件`}>${ends}</span>`}</a>`)}</nav>
+      ${x.id === 'works' && ends > 0 && html`<span class="badge soon" aria-label=${`配信終了が近い ${ends}件`}>${ends}</span>`}</a>`))}</nav>
   </div>`;
 }
 

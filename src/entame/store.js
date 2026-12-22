@@ -73,16 +73,37 @@ export const hasCache = () => !!lsGet(CACHE);
 const WP = (host, params) => fetch(`https://${host}/w/api.php?${new URLSearchParams({ ...params, format: 'json', formatversion: 2, origin: '*' })}`)
   .then((r) => (r.ok ? r.json() : Promise.reject(new Error('探せませんでした'))));
 
+// 名前の前方一致(「国宝」→「国宝 (映画)」)と、ふつうの検索を合わせて、映像作品を先に並べる
+const MEDIA = /映画|ドラマ|アニメ|番組|シリーズ|舞台|ミュージカル|バラエティ|リアリティ|特撮|film|television|series/i;
+const OTHER = /一覧|曖昧さ回避|サウンドトラック|の登場人物|のエピソード|の楽曲|シングル|アルバム/;
+const PERSON = /監督|作家|漫画家|小説家|俳優|女優|男優|声優|歌手|ミュージシャン|グループ|実業家|ディレクター|タレント|脚本家|会社|企業|スタジオ/;
+const guessCat = (d) => (/アニメ/.test(d) ? 'anime' : /ドラマ(?!映画)|テレビシリーズ/.test(d) ? 'drama' : /映画/.test(d) ? 'movie' : 'other');
 export async function searchOutside(q) {
-  const d = await WP('ja.wikipedia.org', { action: 'query', generator: 'search', gsrsearch: q, gsrlimit: 8, prop: 'pageimages|description|langlinks', pilicense: 'any', pithumbsize: 300, lllang: 'en', redirects: 1 });
-  const pages = (d.query?.pages || []).sort((a, b) => a.index - b.index);
-  return pages.filter((p) => !/一覧|曖昧さ回避|^\d+年/.test(p.title)).map((p) => ({
-    title: p.title.replace(/\s*\((映画|テレビドラマ|アニメ|漫画|[^)]*作品)\)$/, ''),
-    page: p.title,
-    desc: p.description || '',
-    thumb: p.thumbnail?.source || '',
-    en: p.langlinks?.[0]?.title || '',
-  }));
+  const common = { action: 'query', prop: 'pageimages|description|langlinks', pilicense: 'any', pithumbsize: 300, lllang: 'en', lllimit: 50, redirects: 1 };
+  const [a, b] = await Promise.all([
+    WP('ja.wikipedia.org', { ...common, generator: 'prefixsearch', gpssearch: q, gpslimit: 12 }),
+    WP('ja.wikipedia.org', { ...common, generator: 'search', gsrsearch: q, gsrlimit: 10 }).catch(() => ({})),
+  ]);
+  const m = new Map();
+  [...(a.query?.pages || []), ...(b.query?.pages || []).map((p) => ({ ...p, index: p.index + 6 }))].forEach((p) => { if (!m.has(p.pageid)) m.set(p.pageid, p); });
+  const all = [...m.values()].filter((p) => !OTHER.test(p.title) && !/^\d+年/.test(p.title) && !OTHER.test(p.description || '') && !PERSON.test(p.description || '')).map((p) => {
+    const paren = /\s*[(（]([^)）]*)[)）]$/.exec(p.title)?.[1] || '';
+    const s = `${paren} ${p.description || ''}`;
+    return { title: p.title.replace(/\s*[(（][^)）]*(映画|ドラマ|アニメ|漫画|作品|番組|小説|舞台)[^)）]*[)）]$/, ''), page: p.title, desc: p.description || '', thumb: p.thumbnail?.source || '', en: p.langlinks?.[0]?.title || '',
+      // 原作(小説・漫画)の記事しかないときは、映画・アニメのことが多い。年は原作のものなので使わない
+      category: MEDIA.test(s) || !/小説|漫画/.test(s) ? guessCat(s) : /漫画/.test(s) ? 'anime' : 'movie',
+      year: MEDIA.test(s) ? +(/(\d{4})年/.exec(s)?.[1] || /\((\d{4})\)/.exec(s)?.[1] || 0) || null : null, region: /アメリカ|イギリス|韓国|フランス|中国|台湾|香港|インド|カナダ|ドイツ|イタリア|スペイン|海外|米国/.test(s) ? 'overseas' : 'japan',
+      order: p.index + (MEDIA.test(s) ? 0 : /小説|漫画/.test(s) ? 30 : 60) };
+  }).sort((x, y) => x.order - y.order);
+  // 映像や原作らしいものがあれば、関係のない言葉(文化財・会社など)は出さない
+  const good = all.filter((c) => c.order < 60);
+  return (good.length ? good : all).slice(0, 8);
+}
+// ポスターの候補(英語版 → 日本語版。上位の作品のぶん)
+export async function posterCandidates(title) {
+  const list = (await searchOutside(title.replace(/\s*[(（][^)）]*[)）]$/, ''))).slice(0, 5);
+  const en = await Promise.all(list.slice(0, 3).map((c) => (c.en ? posterFor({ ...c, thumb: '' }).catch(() => '') : '')));
+  return [...new Set([...en, ...list.map((c) => c.thumb)].filter(Boolean))].slice(0, 9);
 }
 // 英語版の記事の代表画像(ポスターが多い)を先に、なければ日本語版
 export async function posterFor(c) {
@@ -96,6 +117,6 @@ export async function posterFor(c) {
   return c.thumb || '';
 }
 export async function findPoster(title) {
-  const list = await searchOutside(title);
+  const list = (await searchOutside(title)).filter((c) => c.order < 60);
   return list.length ? posterFor(list[0]) : '';
 }

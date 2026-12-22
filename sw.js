@@ -1,10 +1,10 @@
 // Service Worker(手書き・ビルド不要)。全パスは相対。
 // アプリを更新して公開するたび、毎回 CACHE_NAME の数字を上げる。
-const CACHE_NAME = 'mirumono-v2';
+const CACHE_NAME = 'mirumono-v3';
 const APP_SHELL = [
   './', './index.html', './aikotoba.js', './manifest.json', './styles.css',
   './src/main.js', './src/core.js', './src/icons.js',
-  './src/entame/index.js', './src/entame/logic.js', './src/entame/store.js', './src/entame/card.js', './src/entame/detail.js', './src/entame/month.js', './src/entame/cal.js', './src/entame/stars.js', './src/entame/year.js',
+  './src/entame/index.js', './src/entame/logic.js', './src/entame/store.js', './src/entame/card.js', './src/entame/detail.js', './src/entame/month.js', './src/entame/cal.js', './src/entame/stars.js', './src/entame/year.js', './src/entame/add.js', './src/entame/image.js', './src/entame/media.js', './src/entame/review.js', './src/entame/comment.js',
   './icons/icon-192.png', './icons/icon-180.png', './icons/favicon-32.png',
 ].map((p) => new URL(p, self.registration.scope).toString());
 const INDEX_URL = new URL('./index.html', self.registration.scope).toString();
